@@ -144,6 +144,29 @@ var qmatwidth = R.random_int(50,100);
 var qshading = "depth";
 if(new URLSearchParams(window.location.search).get('sh')){qshading = new URLSearchParams(window.location.search).get('sh')}; //layer colors: depth (dark at the bottom of the pools) or alternate
 
+// The story features draw from their own seeded stream, so adding them leaves every
+// earlier random draw (palette, wells, layout) where it was.
+var _q = new URLSearchParams(window.location.search);
+function _mulberry(a){ return function(){ a |= 0; a = a + 0x6D2B79F5 | 0; var t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0)/4294967296; }; }
+var R2 = _mulberry((seed % 2147483647) + 977);
+function r2pick(opts, weights){ var tot = 0, i; for (i = 0; i < weights.length; i++) tot += weights[i]; var x = R2()*tot; for (i = 0; i < opts.length; i++){ x -= weights[i]; if (x < 0) return opts[i]; } return opts[opts.length-1]; }
+var qlife = r2pick(["none","one","few"], [2,4,4]);
+if(_q.get('li') && _q.get('li') != 'random'){qlife = _q.get('li')}; //creatures on the pool floors: none, one, few
+var qripples = r2pick(["none","ripples"], [5,5]);
+if(_q.get('rp') && _q.get('rp') != 'random'){qripples = _q.get('rp')}; //rippled light cut into the pool floors: none, ripples
+var qtexture = r2pick(["none","light","heavy"], [3,4,3]);
+if(_q.get('tx') && _q.get('tx') != 'random'){qtexture = _q.get('tx')}; //barnacle pits on the rock between pools: none, light, heavy
+var qheart = r2pick(["no","yes"], [4,6]);
+if(_q.get('hp') && _q.get('hp') != 'random'){qheart = _q.get('hp')}; //heart pool: one larger pool reaches deeper, into an accent color
+var qpeople = 0;
+if(_q.get('pp')){qpeople = parseInt(_q.get('pp'))}; //pools as people: 0 = off, 1-12 = that many separate pools
+var qchannels = r2pick(["none","together","pairs"], [6,2,2]);
+if(_q.get('ch') && _q.get('ch') != 'random'){qchannels = _q.get('ch')}; //channels between pools: none, together (all joined), pairs
+var qtideline = r2pick(["none","line"], [5,5]);
+if(_q.get('td') && _q.get('td') != 'random'){qtideline = _q.get('td')}; //high-water line across the rock: none, line
+var qocean = r2pick(["none","top","right","bottom","left"], [2,2,2,2,2]);
+if(_q.get('oc') && _q.get('oc') != 'random'){qocean = _q.get('oc')}; //the side the waves come from: none, top, right, bottom, left
+
 
 //fxparams
 definitions = [
@@ -231,6 +254,62 @@ definitions = [
         type: "select",
         default: qshading,
         options: {options: ["depth", "alternate"]},
+    },
+    {
+        id: "life",
+        name: "Life in the pools",
+        type: "select",
+        default: qlife,
+        options: {options: ["none", "one", "few"]},
+    },
+    {
+        id: "ripples",
+        name: "Light on the floor",
+        type: "select",
+        default: qripples,
+        options: {options: ["none", "ripples"]},
+    },
+    {
+        id: "texture",
+        name: "Rock texture",
+        type: "select",
+        default: qtexture,
+        options: {options: ["none", "light", "heavy"]},
+    },
+    {
+        id: "heart",
+        name: "Heart pool",
+        type: "select",
+        default: qheart,
+        options: {options: ["no", "yes"]},
+    },
+    {
+        id: "people",
+        name: "Pools as people",
+        type: "number",
+        default: qpeople,
+        options: {min: 0, max: 12, step: 1},
+    },
+    {
+        id: "channels",
+        name: "Channels",
+        type: "select",
+        default: qchannels,
+        options: {options: ["none", "together", "pairs"]},
+    },
+    {
+        id: "tideline",
+        name: "Tide line",
+        type: "select",
+        default: qtideline,
+        options: {options: ["none", "line"]},
+    },
+    {
+        id: "ocean",
+        name: "Ocean side",
+        type: "select",
+        default: qocean,
+        options: {options: ["none", "top", "right", "bottom", "left"]},
     },
     {
         id: "pools",
@@ -383,12 +462,37 @@ p=0;for (var c=0; c<stacks; c=c+1){colors[c] = palette[p];p=p+1;if(p==palette.le
 
 // Depth shading: the palette's colors run dark to light from the back panel up, in even
 // bands of layers, so the bottom of every pool is its darkest water.
+// Heart pool: the bottom accentLayers layers are cut only inside the heart pool, so their
+// color shows nowhere else. The rest of the stack shades as usual above them.
+var heartOn = $fx.getParam('heart') == "yes";
+var accentLayers = heartOn ? Math.max(1, Math.round((stacks - 1)*0.12)) : 0;
+var _rgb = function(c){ var h = c.Hex.replace('#',''); return [parseInt(h.substr(0,2),16), parseInt(h.substr(2,2),16), parseInt(h.substr(4,2),16)]; };
+var lum = function(c){ var v = _rgb(c); return 0.2126*v[0] + 0.7152*v[1] + 0.0722*v[2]; };
+var shades = [];
+for (var c=0; c<palette.length; c++) if (!shades.some(function(o){ return o.Hex == palette[c].Hex; })) shades.push(palette[c]);
+shades.sort(function(a, b){ return lum(a) - lum(b); });
 if ($fx.getParam('shading') == "depth") {
-    var lum = function(c){ var h = c.Hex.replace('#',''); var r = parseInt(h.substr(0,2),16), g = parseInt(h.substr(2,2),16), b = parseInt(h.substr(4,2),16); return 0.2126*r + 0.7152*g + 0.0722*b; };
-    var shades = [];
-    for (var c=0; c<palette.length; c++) if (!shades.some(function(o){ return o.Hex == palette[c].Hex; })) shades.push(palette[c]);
-    shades.sort(function(a, b){ return lum(a) - lum(b); });
-    for (var c=0; c<stacks; c++) colors[c] = shades[Math.min(shades.length-1, Math.floor(c*shades.length/stacks))];
+    var band = stacks - accentLayers;
+    for (var c=0; c<band; c++) colors[accentLayers + c] = shades[Math.min(shades.length-1, Math.floor(c*shades.length/band))];
+}
+var accentColor = null;
+if (accentLayers > 0) {
+    // The accent is the palette color that stands furthest from every shade in use.
+    var pickFrom = function(list){
+        var best = null, bestD = -1;
+        for (var i = 0; i < list.length; i++) {
+            if (shades.some(function(o){ return o.Hex == list[i].Hex; })) continue;
+            var a = _rgb(list[i]), d = Infinity, l = lum(list[i]);
+            for (var k = 0; k < shades.length; k++) { var b = _rgb(shades[k]); d = Math.min(d, Math.hypot(a[0]-b[0], a[1]-b[1], a[2]-b[2])); }
+            // A color, not black or white: saturation counts, near-neutrals lose.
+            var sat = Math.max(a[0], a[1], a[2]) - Math.min(a[0], a[1], a[2]);
+            d = d*(0.35 + sat/255) - (l < 40 || l > 240 ? 200 : 0);
+            if (d > bestD) { bestD = d; best = list[i]; }
+        }
+        return best;
+    };
+    accentColor = pickFrom(newPalette) || pickFrom(AllColors);
+    for (var c=0; c<accentLayers; c++) colors[c] = accentColor;
 }
 
 console.log(colors);
@@ -585,8 +689,19 @@ function wellDepth(r) {
     return holeFloor > 0 ? 1 : 0.55 + r*0.45;
 }
 
+// Pools as people: a count of pools, kept apart so each stays its own pool.
+var peopleCount = Math.max(0, Math.min(12, $fx.getParam('people') || 0));
+var poolStyle = $fx.getParam('pools');
+if (peopleCount > 0) poolStyle = "separate"; // one pool per person, never merged
+var wellCount = peopleCount > 0 ? peopleCount : $fx.getParam('wells');
+// Ocean side: every pool wears steeper on the side the waves come from.
+var OCEAN_ANGLES = {top: -Math.PI/2, right: 0, bottom: Math.PI/2, left: Math.PI};
+var oceanAngle = OCEAN_ANGLES.hasOwnProperty($fx.getParam('ocean')) ? OCEAN_ANGLES[$fx.getParam('ocean')] : null;
+// Heart pool: the well nearest a spot near the middle.
+var heartTarget = {x: bbox.minX + drawareawide*(0.5 + (R2() - 0.5)*0.4), y: bbox.minY + drawareahigh*(0.5 + (R2() - 0.5)*0.4)};
+
 function makeWells() {
-    var centers = placeWellCenters($fx.getParam('wells'), $fx.getParam('placement'));
+    var centers = placeWellCenters(wellCount, $fx.getParam('placement'));
     var sigmaBase = minDim*$fx.getParam('wellsize')/100;
     var aspectVar = $fx.getParam('aspectvar')/10;
     var skew = $fx.getParam('skew')/10;
@@ -604,6 +719,24 @@ function makeWells() {
             skewStrength: skew*(0.6 + R.random_dec()*0.4),
             lobes: makeLobes(blob)
         });
+    }
+    if (oceanAngle !== null) {
+        for (var i = 0; i < wells.length; i++) {
+            var d = Math.atan2(Math.sin(wells[i].skewAngle - oceanAngle), Math.cos(wells[i].skewAngle - oceanAngle));
+            wells[i].skewAngle = oceanAngle + d*0.25;
+            wells[i].skewStrength = Math.max(wells[i].skewStrength, 0.5);
+        }
+    }
+    if (heartOn && wells.length > 1) {
+        var hi = 0, hd = Infinity;
+        for (var i = 0; i < wells.length; i++) {
+            var dd = Math.hypot(wells[i].cx - heartTarget.x, wells[i].cy - heartTarget.y);
+            if (dd < hd) { hd = dd; hi = i; }
+        }
+        wells[hi].heart = true;
+        wells[hi].sx *= 1.35; wells[hi].sy *= 1.35;
+    } else if (heartOn) {
+        wells[0].heart = true;
     }
     return wells;
 }
@@ -755,7 +888,7 @@ function assignClusters(wells, style) {
 }
 
 function buildPoolLayout(wells) {
-    var style = $fx.getParam('pools');
+    var style = poolStyle;
     var n = wells.length;
     var edgeBand = minDim*0.06;
     // Well size sets the cluster radius: 8 -> 0.2 of the short side, 30 -> the largest that fits.
@@ -784,7 +917,7 @@ function buildPoolLayout(wells) {
         var size = sizeMode == 0 ? 1 : sizeMode == 1 ? 1.3 - 0.6*t : 0.7 + 0.6*t;
         var rad = innerR*Math.sqrt((i + 0.5)/n);
         sites.push({x: focus.x + rad*stX*Math.cos(i*golden + spin), y: focus.y + rad*stY*Math.sin(i*golden + spin),
-                    w: (size - 1)*spacing*spacing*0.5, real: true, index: i, well: wells[i]});
+                    w: (size - 1)*spacing*spacing*0.5 + (wells[i].heart ? spacing*spacing*0.45 : 0), real: true, index: i, well: wells[i]});
     }
     var ringR = innerR + spacing;
     var ghostCount = Math.max(6, Math.round(2*Math.PI*ringR/spacing));
@@ -981,7 +1114,10 @@ function netArea(paths) {
 // thinner than it, holes under the min area are dropped, and every island is cut away
 // so the sheet stays one connected piece (an island is material the cut fully encloses).
 function levelRegion(field, T) {
-    var raw = clipperUnion(contourRings(field, T), ClipperLib.PolyFillType.pftEvenOdd);
+    return cleanRegion(clipperUnion(contourRings(field, T), ClipperLib.PolyFillType.pftEvenOdd));
+}
+
+function cleanRegion(raw) {
     var half = minWallUnits/2;
     var opened = clipperOffset(clipperOffset(raw, -half), half);
     var closed = clipperOffset(clipperOffset(opened, half), -half);
@@ -1054,7 +1190,7 @@ function mm2(unitsSq) { return (unitsSq/(unitsPerMM*unitsPerMM)).toFixed(1); }
 var basin = null;
 for (var attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
     var wells = makeWells();
-    poolLayout = $fx.getParam('pools') == "overlapping" ? null : buildPoolLayout(wells);
+    poolLayout = poolStyle == "overlapping" ? null : buildPoolLayout(wells);
     if (poolLayout) console.log('[basins] ' + poolLayout.style + ' pools: ' + wells.length + ' cells around (' + Math.round(poolLayout.focus.x) + ',' + Math.round(poolLayout.focus.y) + '), size mode ' + ['even', 'large center', 'small center'][poolLayout.sizeMode]);
     var field = buildField(wells, attempt);
     var levels = buildLevels(field);
@@ -1090,6 +1226,427 @@ for (var attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
     }
 }
 console.log('[basins] ' + basin.wells.length + ' wells, ' + $fx.getParam('placement') + ' placement, tightest ledge ' + tightestLedgeMM(basin.field).toFixed(2) + 'mm');
+
+
+//************* Story: heart pool, life and light on the floors, channels, tide line, rock texture *************
+// Everything here edits the cleaned levels after a basin is accepted. Each addition is a cut
+// that is simply connected and kept clear of every other cut on its layer, so no layer gains
+// an island; each touched layer is run through cleanRegion again as a backstop.
+
+function clipOp(a, b, type) {
+    var c = new ClipperLib.Clipper();
+    c.AddPaths(a, ClipperLib.PolyType.ptSubject, true);
+    if (b && b.length) c.AddPaths(b, ClipperLib.PolyType.ptClip, true);
+    var sol = new ClipperLib.Paths();
+    c.Execute(type, sol, ClipperLib.PolyFillType.pftNonZero, ClipperLib.PolyFillType.pftNonZero);
+    return sol;
+}
+function cUnion(a, b) { return clipOp(a, b, ClipperLib.ClipType.ctUnion); }
+function cDiff(a, b) { return clipOp(a, b, ClipperLib.ClipType.ctDifference); }
+function cInter(a, b) { return clipOp(a, b, ClipperLib.ClipType.ctIntersection); }
+function toClip(pts) { return pts.map(function(p){ return {X: Math.round(p.x*CLIP_SCALE), Y: Math.round(p.y*CLIP_SCALE)}; }); }
+function strokePath(pts, width) {
+    var co = new ClipperLib.ClipperOffset(2, 0.25*CLIP_SCALE);
+    co.AddPath(toClip(pts), ClipperLib.JoinType.jtRound, ClipperLib.EndType.etOpenRound);
+    var sol = new ClipperLib.Paths();
+    co.Execute(sol, width/2*CLIP_SCALE);
+    return sol;
+}
+function insidePath(path, x, y) { return ClipperLib.Clipper.PointInPolygon({X: Math.round(x*CLIP_SCALE), Y: Math.round(y*CLIP_SCALE)}, path) != 0; }
+function insideAny(paths, x, y) { for (var i = 0; i < paths.length; i++) if (insidePath(paths[i], x, y)) return true; return false; }
+function holeCount(paths) { var n = 0; for (var i = 0; i < paths.length; i++) if (ClipperLib.Clipper.Area(paths[i]) < 0) n++; return n; }
+function bigPieces(paths, minArea) { return paths.filter(function(p){ return ClipperLib.Clipper.Area(p)/(CLIP_SCALE*CLIP_SCALE) >= minArea; }); }
+function inradius(path, maxR) {
+    var lo = 0, hi = maxR;
+    for (var it = 0; it < 8; it++) { var mid = (lo + hi)/2; if (clipperOffset([path], -mid).length) lo = mid; else hi = mid; }
+    return lo;
+}
+function poleOf(path, r) {
+    var core = clipperOffset([path], -r*0.9);
+    if (!core.length) core = [path];
+    var best = core[0], ba = 0;
+    for (var i = 0; i < core.length; i++) { var a = Math.abs(ClipperLib.Clipper.Area(core[i])); if (a > ba) { ba = a; best = core[i]; } }
+    var sx = 0, sy = 0;
+    for (var i = 0; i < best.length; i++) { sx += best[i].X; sy += best[i].Y; }
+    var p = {x: sx/best.length/CLIP_SCALE, y: sy/best.length/CLIP_SCALE};
+    if (!insidePath(path, p.x, p.y)) p = {x: best[0].X/CLIP_SCALE, y: best[0].Y/CLIP_SCALE};
+    return p;
+}
+function polar(cx, cy, n, rf) {
+    var pts = [];
+    for (var i = 0; i < n; i++) { var th = i/n*Math.PI*2; var r = rf(th); pts.push({x: cx + r*Math.cos(th), y: cy + r*Math.sin(th)}); }
+    return [toClip(pts)];
+}
+function rounded(paths, d) { return clipperOffset(clipperOffset(paths, -d), d); }
+
+// The lowest sample each well owns: where its pool bottoms out.
+function wellPits(field, n) {
+    var pits = [];
+    for (var i = 0; i < n; i++) pits.push(null);
+    for (var j = 0; j < field.rows; j++) for (var i = 0; i < field.cols; i++) {
+        var k = j*field.cols + i, o = field.owner[k];
+        if (o < 0 || o >= n) continue;
+        var v = field.grid[k];
+        if (!pits[o] || v < pits[o].h) pits[o] = {x: bbox.minX + i*field.stepX, y: bbox.minY + j*field.stepY, h: v};
+    }
+    return pits;
+}
+
+// Creatures, each one simply connected cut centered on (cx, cy) inside radius R.
+function starfish(cx, cy, R, rot) {
+    var lens = []; for (var k = 0; k < 5; k++) lens.push(0.82 + R2()*0.18);
+    var curl = (R2() - 0.5)*0.5;
+    return rounded(polar(cx, cy, 200, function(th){
+        var phi = th - rot;
+        var k = ((Math.round(phi*5/(Math.PI*2)) % 5) + 5) % 5;
+        var arm = Math.pow((1 + Math.cos(5*phi + curl*Math.sin(5*phi)))/2, 2.4);
+        return R*(0.26 + 0.74*lens[k]*arm);
+    }), minWallUnits*0.5);
+}
+function anemone(cx, cy, R, rot) {
+    var mw = minWallUnits;
+    var r0 = R*0.34, tw = Math.max(mw*1.3, R*0.15);
+    var n = Math.max(6, Math.min(14, Math.floor(Math.PI*2*R*0.9/(tw + mw*1.7))));
+    var swirl = (R2() < 0.5 ? -1 : 1)*(0.25 + R2()*0.25);
+    var out = polar(cx, cy, 60, function(){ return r0; });
+    for (var t = 0; t < n; t++) {
+        var base = rot + t/n*Math.PI*2, pts = [];
+        var len = R*(0.88 + R2()*0.12) - tw/2;
+        for (var s = 0; s <= 8; s++) {
+            var f = s/8, r = r0*0.5 + (len - r0*0.5)*f, a = base + swirl*f*f;
+            pts.push({x: cx + r*Math.cos(a), y: cy + r*Math.sin(a)});
+        }
+        out = cUnion(out, strokePath(pts, tw));
+    }
+    return out;
+}
+function shell(cx, cy, R, rot) {
+    var mw = minWallUnits;
+    var w0 = Math.max(mw*1.2, R*0.09), w1 = w0*1.5, gap = mw*1.7;
+    var c = (w1 + gap)/(Math.PI*2);
+    var th0 = Math.PI*1.2, thMax = (R - w1/2)/c;
+    if (thMax < th0 + Math.PI*2) return [];
+    var dir = R2() < 0.5 ? -1 : 1, out = [], prev = null, steps = Math.ceil((thMax - th0)/0.12);
+    for (var s = 0; s <= steps; s++) {
+        var th = th0 + (thMax - th0)*s/steps, r = c*th;
+        var p = {x: cx + r*Math.cos(dir*th + rot), y: cy + r*Math.sin(dir*th + rot)};
+        if (prev) out = cUnion(out, strokePath([prev, p], w0 + (w1 - w0)*s/steps));
+        prev = p;
+    }
+    return out;
+}
+function fishShape(cx, cy, L, a) {
+    var ca = Math.cos(a), sa = Math.sin(a), pts = [];
+    var tf = function(x, y){ return {x: cx + x*ca - y*sa, y: cy + x*sa + y*ca}; };
+    for (var i = 0; i < 40; i++) { var t = i/40*Math.PI*2; pts.push(tf(0.08*L + 0.36*L*Math.cos(t), 0.18*L*Math.sin(t)*(Math.cos(t) > 0 ? 1 : 0.85))); }
+    var body = [toClip(pts)];
+    var tail = [toClip([tf(-0.2*L, 0), tf(-0.5*L, 0.2*L), tf(-0.42*L, 0), tf(-0.5*L, -0.2*L)])];
+    return rounded(cUnion(body, tail), minWallUnits*0.4);
+}
+function fishSchool(cx, cy, R, rot) {
+    var mw = minWallUnits, L = R/1.15;
+    if (L < mw*6) return fishShape(cx, cy, Math.min(R*1.7, R*2 - mw), rot);
+    var ca = Math.cos(rot), sa = Math.sin(rot), out = [];
+    var spots = [[0.3, 0], [-0.5, 0.62], [-0.5, -0.62]];
+    for (var i = 0; i < spots.length; i++) {
+        var x = spots[i][0]*L, y = spots[i][1]*L;
+        out = cUnion(out, fishShape(cx + x*ca - y*sa, cy + x*sa + y*ca, L*(0.9 + R2()*0.1), rot + (R2() - 0.5)*0.25));
+    }
+    return out;
+}
+var CREATURES = [["starfish", starfish], ["anemone", anemone], ["shell", shell], ["fish", fishSchool]];
+
+// Sand ripples: dashed wavy slots across a floor, parallel to the shore.
+function ripplesIn(region, avoid, angle) {
+    var mw = minWallUnits, sw = mw*1.25, sp = sw + mw*3.4;
+    var room = cDiff(clipperOffset(region, -mw*1.8), avoid);
+    if (!room.length) return [];
+    var b = ClipperLib.Clipper.GetBounds(region);
+    var cx = (b.left + b.right)/2/CLIP_SCALE, cy = (b.top + b.bottom)/2/CLIP_SCALE;
+    var half = Math.hypot(b.right - b.left, b.bottom - b.top)/2/CLIP_SCALE + sp;
+    var ca = Math.cos(angle), sa = Math.sin(angle);
+    var kf = (Math.PI*2)/(sp*(3 + R2()*2)), amp = Math.min(0.45/kf, sp*0.6), ph = R2()*Math.PI*2;
+    var slots = [];
+    for (var v = -half; v <= half; v += sp) {
+        var u = -half + R2()*sp*2;
+        ph += 0.35;
+        while (u < half) {
+            var len = sw*(5 + R2()*9), pts = [];
+            for (var t = 0; t <= len; t += Math.max(2, sw*0.5)) {
+                var uu = u + t, vv = v + amp*Math.sin(uu*kf + ph);
+                pts.push({x: cx + uu*ca - vv*sa, y: cy + uu*sa + vv*ca});
+            }
+            if (pts.length > 1) slots = slots.concat(strokePath(pts, sw));
+            u += len + sw + mw*(2 + R2()*4);
+        }
+    }
+    return bigPieces(cInter(cUnion(slots, []), room), minHoleUnits2*1.2);
+}
+
+var storyLog = [];
+function applyStory(basin) {
+    var L = basin.levels, mw = minWallUnits, top = stacks - 1;
+    var touched = {};
+    var pits = wellPits(basin.field, basin.wells.length);
+    var heartPit = null;
+    for (var i = 0; i < basin.wells.length; i++) if (basin.wells[i].heart && pits[i]) heartPit = pits[i];
+
+    // 1. Heart pool: the bottom layers stay solid everywhere but under the heart pool.
+    if (accentLayers > 0 && heartPit) {
+        // Where wells merge, the heart's floor is limited to the heart well's own basin.
+        var own = null;
+        if (!poolLayout) {
+            var hw = basin.wells.filter(function(w){ return w.heart; });
+            own = buildField(hw, basin.attempt - 1);
+        }
+        for (var z = 1; z <= accentLayers && z < top; z++) {
+            var keep = L[z].paths.filter(function(p){ return insidePath(p, heartPit.x, heartPit.y); });
+            if (own && keep.length) {
+                var T = levelThreshold(basin.field.hmin, z);
+                var ownR = clipperUnion(contourRings(own, T), ClipperLib.PolyFillType.pftEvenOdd);
+                keep = cInter(keep, ownR);
+                keep = keep.filter(function(p){ return insidePath(p, heartPit.x, heartPit.y); });
+            }
+            if (keep.length || z > 1) { L[z].paths = keep; touched[z] = 1; }
+        }
+        storyLog.push('heart pool at (' + Math.round(heartPit.x) + ',' + Math.round(heartPit.y) + '), accent ' + accentColor.Name + ' on ' + accentLayers + ' layer(s)');
+    }
+
+    // 2. Floors. A creature or rippled light is cut down through the layers under a flat
+    // surface to the deep color. First choice is a wide step that is already there; a pool
+    // with no step wide enough gets its lowest steps merged into one flat floor instead.
+    // Only surfaces whose color differs from the deep layer's are used, so the cuts read.
+    var deep = accentLayers;
+    var cap = deep + Math.max(2, Math.floor((top - deep)*0.45));
+    var floorTop = -1;
+    for (var z = deep + 1; z <= cap; z++) { if (colors[z].Hex != colors[deep].Hex) { floorTop = z; break; } }
+    if (floorTop < 0) floorTop = deep + 2;
+    // Creatures go all the way to the back panel: with a heart pool they show its accent,
+    // the one color found nowhere else, so they can sit on the deep floor itself.
+    var lifeTop = -1;
+    for (var z = 1; z <= cap; z++) { if (colors[z].Hex != colors[0].Hex) { lifeTop = z; break; } }
+    if (lifeTop < 0) lifeTop = floorTop;
+    var lifeN = {none: 0, one: 1, few: 3}[$fx.getParam('life')] || 0;
+    var ripplesOn = $fx.getParam('ripples') == "ripples";
+    var rippleAngle = oceanAngle !== null ? oceanAngle + Math.PI/2 : R2()*Math.PI;
+    var addCut = function(zTop, cut, z0){ for (var z = (z0 || deep + 1); z <= zTop; z++) { L[z].paths = cUnion(L[z].paths, cut); touched[z] = 1; } };
+    var diskAt = function(x, y, r){ return polar(x, y, 32, function(){ return r; }); };
+    if ((lifeN || ripplesOn) && Math.min(floorTop, lifeTop) < top - 1) {
+        // Wide steps: the visible surface of layer z is what layer z+1 cuts and layer z keeps.
+        var steps = [];
+        for (var z = Math.min(floorTop, lifeTop); z <= cap && z < top - 1; z++) {
+            var surf = cDiff(L[z + 1].paths, L[z].paths);
+            if (surf.length) steps.push({z: z, paths: surf});
+        }
+        var spots = [], needR = mw*7;
+        for (var s = 0; s < steps.length; s++) {
+            var core = clipperOffset(steps[s].paths, -needR);
+            for (var c = 0; c < core.length; c++) {
+                if (ClipperLib.Clipper.Area(core[c]) <= 0) continue;
+                var pole = poleOf(core[c], 0);
+                if (!insideAny(steps[s].paths, pole.x, pole.y)) continue;
+                var lo = needR*0.8, hi = minDim*0.2;
+                for (var it = 0; it < 7; it++) { var mid = (lo + hi)/2; if (cDiff(diskAt(pole.x, pole.y, mid), steps[s].paths).length) hi = mid; else lo = mid; }
+                spots.push({x: pole.x, y: pole.y, r: lo, z: steps[s].z, region: steps[s].paths});
+            }
+        }
+        spots.sort(function(a, b){ return b.r - a.r; });
+        var placed = [], used = {}, lifeCut = [];
+        var makeCreature = function(x, y, Rc, region){
+            var pick = Math.floor(R2()*CREATURES.length), tries = 0;
+            while (used[CREATURES[pick][0]] && tries++ < CREATURES.length) pick = (pick + 1) % CREATURES.length;
+            var shape = cInter(CREATURES[pick][1](x, y, Rc, R2()*Math.PI*2), clipperOffset(region, -mw*1.5));
+            if (!shape.length || holeCount(shape)) return null;
+            used[CREATURES[pick][0]] = 1;
+            return {name: CREATURES[pick][0], shape: shape};
+        };
+        for (var s = 0; s < spots.length && placed.length < lifeN; s++) {
+            var sp = spots[s], clash = false;
+            if (sp.z < lifeTop) continue;
+            for (var k = 0; k < placed.length; k++) if (Math.hypot(placed[k].x - sp.x, placed[k].y - sp.y) < placed[k].r + sp.r + mw*4) clash = true;
+            if (clash) continue;
+            var Rc = Math.min(sp.r - mw*1.5, minDim*0.075);
+            var cr = makeCreature(sp.x, sp.y, Rc, sp.region);
+            if (!cr) continue;
+            placed.push({x: sp.x, y: sp.y, r: Rc});
+            addCut(sp.z, cr.shape, 1); lifeCut = lifeCut.concat(cr.shape);
+            storyLog.push(cr.name + ' on the layer ' + sp.z + ' step, ' + (2*Rc/unitsPerMM).toFixed(0) + 'mm across');
+        }
+        var avoid = lifeCut.length ? clipperOffset(lifeCut, mw*2) : [];
+        // Pools with no wide step: merge their lowest steps into a floor, when life still needs a home.
+        var floors = [];
+        if (placed.length < lifeN || ripplesOn) {
+            for (var lc = floorTop + 1; lc <= Math.min(top - 1, cap + 1); lc++) {
+                L[lc].paths.forEach(function(p){
+                    if (ClipperLib.Clipper.Area(p) <= 0) return;
+                    if (heartPit && insidePath(p, heartPit.x, heartPit.y)) return;
+                    for (var c = 0; c < floors.length; c++) if (insidePath(p, floors[c].pole.x, floors[c].pole.y)) return;
+                    for (var k = 0; k < placed.length; k++) if (insidePath(p, placed[k].x, placed[k].y)) return;
+                    var r = inradius(p, minDim*0.3);
+                    if (r < mw*6.5) return;
+                    floors.push({path: p, level: lc, r: r, pole: poleOf(p, r)});
+                });
+            }
+            floors.sort(function(a, b){ return b.r - a.r; });
+        }
+        var rippleFloors = 0;
+        for (var c = 0; c < floors.length; c++) {
+            var f = floors[c], cut = [];
+            var wantsLife = placed.length < lifeN && f.r >= mw*7;
+            if (!wantsLife && rippleFloors >= 5) continue; // rippled light in a few pools, not all of them
+            if (!wantsLife) rippleFloors++;
+            if (placed.length < lifeN && f.r >= mw*7) {
+                var Rc = Math.min(f.r - mw*1.8, minDim*0.075);
+                var cr = makeCreature(f.pole.x, f.pole.y, Rc, [f.path]);
+                if (cr) { cut = cr.shape; placed.push({x: f.pole.x, y: f.pole.y, r: Rc}); storyLog.push(cr.name + ' on a merged floor at layer ' + (f.level - 1) + ', ' + (2*Rc/unitsPerMM).toFixed(0) + 'mm across'); }
+            }
+            var life = cut;
+            if (ripplesOn) cut = cUnion(cut, ripplesIn([f.path], cut.length ? clipperOffset(cut, mw*2) : [], rippleAngle));
+            if (!cut.length) continue;
+            for (var z = deep + 1; z < f.level; z++) { L[z].paths = cUnion(cDiff(L[z].paths, [f.path]), cut); touched[z] = 1; }
+            if (life.length) addCut(deep, life, 1);
+            avoid = cUnion(avoid, clipperOffset([f.path], mw*2));
+        }
+        // Rippled light on the widest remaining steps.
+        if (ripplesOn) {
+            var nR = 0;
+            for (var s = 0; s < steps.length; s++) {
+                if (steps[s].z < floorTop) continue;
+                var region = cDiff(steps[s].paths, avoid);
+                var room = clipperOffset(region, -mw*4);
+                if (!room.length || netArea(room) < minDim*minDim*0.004) continue;
+                var rp = ripplesIn(region, [], rippleAngle);
+                if (rp.length) { addCut(steps[s].z, rp); nR++; avoid = cUnion(avoid, clipperOffset(region, mw*2)); }
+            }
+            storyLog.push('ripples on ' + nR + ' step(s) and ' + rippleFloors + ' floor(s)');
+        }
+    }
+
+    // 3. Channels: shallow troughs joining pools on the top layers, along a spanning tree so
+    // the cut never closes a loop.
+    var chMode = $fx.getParam('channels');
+    var extrasTop = [];
+    if (chMode != "none") {
+        var nodes = [];
+        for (var i = 0; i < pits.length; i++) {
+            if (!pits[i]) continue;
+            var comp = -1;
+            for (var p = 0; p < L[top].paths.length; p++) if (insidePath(L[top].paths[p], pits[i].x, pits[i].y)) { comp = p; break; }
+            if (comp < 0) continue;
+            var seen = false;
+            for (var k = 0; k < nodes.length; k++) if (nodes[k].comp == comp) { seen = true; if (pits[i].h < nodes[k].h) { nodes[k].x = pits[i].x; nodes[k].y = pits[i].y; nodes[k].h = pits[i].h; } }
+            if (!seen) nodes.push({comp: comp, x: pits[i].x, y: pits[i].y, h: pits[i].h});
+        }
+        var edges = [];
+        if (nodes.length > 1) {
+            var inTree = [0], rest = []; for (var k = 1; k < nodes.length; k++) rest.push(k);
+            while (rest.length) {
+                var bi = -1, bj = -1, bd = Infinity;
+                for (var a = 0; a < inTree.length; a++) for (var b = 0; b < rest.length; b++) {
+                    var d = Math.hypot(nodes[inTree[a]].x - nodes[rest[b]].x, nodes[inTree[a]].y - nodes[rest[b]].y);
+                    if (d < bd) { bd = d; bi = inTree[a]; bj = b; }
+                }
+                edges.push({a: bi, b: rest[bj], d: bd}); inTree.push(rest[bj]); rest.splice(bj, 1);
+            }
+            if (chMode == "pairs") {
+                edges.sort(function(x, y){ return x.d - y.d; });
+                var paired = {}, keepE = [];
+                for (var e = 0; e < edges.length; e++) if (!paired[edges[e].a] && !paired[edges[e].b]) { paired[edges[e].a] = paired[edges[e].b] = 1; keepE.push(edges[e]); }
+                edges = keepE;
+            }
+        }
+        var depthN = stacks >= 14 ? 3 : 2, widths = [2.4, 1.5, 1.2], made = 0;
+        for (var e = 0; e < edges.length; e++) {
+            var A = nodes[edges[e].a], B = nodes[edges[e].b];
+            var dx = B.x - A.x, dy = B.y - A.y, bend = (R2() - 0.5)*0.5;
+            var mx = (A.x + B.x)/2 - dy*bend, my = (A.y + B.y)/2 + dx*bend, pts = [];
+            for (var s = 0; s <= 40; s++) { var t = s/40; pts.push({x: (1-t)*(1-t)*A.x + 2*(1-t)*t*mx + t*t*B.x, y: (1-t)*(1-t)*A.y + 2*(1-t)*t*my + t*t*B.y}); }
+            var trial = [], ok = true;
+            for (var d = 0; d < depthN && top - d > deep; d++) {
+                var z = top - d, band = strokePath(pts, mw*widths[d]);
+                var next = cUnion(L[z].paths, band);
+                if (holeCount(next)) { ok = false; break; }
+                trial.push({z: z, paths: next, band: band});
+            }
+            if (!ok) continue;
+            for (var t = 0; t < trial.length; t++) { L[trial[t].z].paths = trial[t].paths; touched[trial[t].z] = 1; }
+            made++;
+        }
+        storyLog.push(made + ' channel(s), ' + chMode);
+    }
+
+    // Rock: what is left of the top layer, kept clear of every cut by two walls.
+    var inner = [toClip([{x: bbox.minX, y: bbox.minY}, {x: bbox.maxX, y: bbox.minY}, {x: bbox.maxX, y: bbox.maxY}, {x: bbox.minX, y: bbox.maxY}])];
+
+    // 4. Tide line: a stepped band across the rock, broken where the pools are.
+    if ($fx.getParam('tideline') == "line") {
+        var ang = oceanAngle !== null ? oceanAngle : R2()*Math.PI*2;
+        var nx = Math.cos(ang), ny = Math.sin(ang), ux = -ny, uy = nx;
+        var cx = bbox.minX + drawareawide/2, cy = bbox.minY + drawareahigh/2;
+        var off = minDim*(0.12 + R2()*0.2);
+        var span = Math.hypot(drawareawide, drawareahigh)/2, W = mw*2.4, W2 = mw*1.3;
+        var k1 = (Math.PI*2)/(minDim*(0.5 + R2()*0.4)), p1 = R2()*Math.PI*2, a1 = minDim*0.03;
+        var line = [], line2 = [];
+        for (var u = -span; u <= span; u += 4) {
+            var v = off + a1*Math.sin(u*k1 + p1) + (noise.get(u*0.01 + 3.3, 7.1, 9.9)/WARP_NOISE_RANGE - 0.5)*minDim*0.05;
+            line.push({x: cx + u*ux + v*nx, y: cy + u*uy + v*ny});
+            var v2 = v + (W - W2)/2;
+            line2.push({x: cx + u*ux + v2*nx, y: cy + u*uy + v2*ny});
+        }
+        var keepOut = clipperOffset(L[top].paths, mw*2);
+        var room = cDiff(clipperOffset(inner, -mw*2.5), keepOut);
+        var tl = bigPieces(cInter(strokePath(line, W), room), minHoleUnits2*1.5);
+        var tl2 = bigPieces(cInter(cInter(strokePath(line2, W2), tl), cDiff(clipperOffset(inner, -mw*2.5), clipperOffset(L[top - 1].paths, mw*2))), minHoleUnits2*1.2);
+        if (tl.length) {
+            L[top].paths = cUnion(L[top].paths, tl); touched[top] = 1;
+            if (tl2.length && top - 1 > deep) { L[top - 1].paths = cUnion(L[top - 1].paths, tl2); touched[top - 1] = 1; }
+            extrasTop = extrasTop.concat(tl);
+        }
+        storyLog.push('tide line in ' + tl.length + ' piece(s)');
+    }
+
+    // 5. Rock texture: barnacle pits, thickest near the pool rims and on the ocean side.
+    var tex = $fx.getParam('texture');
+    if (tex != "none") {
+        var rMin = Math.sqrt(minHoleUnits2/Math.PI)*1.15, rMax = rMin*2.1;
+        var blocked = clipperOffset(L[top].paths, mw*2 + rMax);
+        var nearRim = clipperOffset(L[top].paths, mw*2 + rMax*4);
+        var placed = [], tries = tex == "heavy" ? 9000 : 6000, extra = tex == "heavy" ? mw*1.2 : mw*2;
+        var thresh = tex == "heavy" ? 0.42 : 0.56;
+        for (var t = 0; t < tries; t++) {
+            var x = bbox.minX + rMax + mw*3 + R2()*(drawareawide - 2*(rMax + mw*3));
+            var y = bbox.minY + rMax + mw*3 + R2()*(drawareahigh - 2*(rMax + mw*3));
+            var dens = noise.get(x*0.012 + 50.5, y*0.012 + 20.2, 4.4)/WARP_NOISE_RANGE;
+            if (insideAny(nearRim, x, y)) dens += 0.15; else dens -= 0.1;
+            if (oceanAngle !== null) dens += 0.18*((x - (bbox.minX + drawareawide/2))*Math.cos(oceanAngle) + (y - (bbox.minY + drawareahigh/2))*Math.sin(oceanAngle))/(minDim/2);
+            if (dens < thresh || R2() > (dens - thresh)*4) continue;
+            var r = rMin + (rMax - rMin)*Math.pow(R2(), 1.5);
+            var clash = false;
+            for (var k = 0; k < placed.length; k++) if (Math.hypot(placed[k].x - x, placed[k].y - y) < placed[k].r + r + mw*1.6 + extra) { clash = true; break; }
+            if (clash || insideAny(blocked, x, y) || insideAny(extrasTop, x, y)) continue;
+            if (extrasTop.length && insideAny(clipperOffset(extrasTop, mw*2 + r), x, y)) continue;
+            placed.push({x: x, y: y, r: r});
+        }
+        var pitsTop = [], pitsBelow = [];
+        for (var k = 0; k < placed.length; k++) {
+            var q = placed[k], rot = R2()*Math.PI, asp = 0.8 + R2()*0.2, wob = [R2(), R2(), R2()];
+            var shape = function(rr){ return polar(q.x, q.y, 18, function(th){ var a = th - rot; return rr*(1 + 0.1*Math.sin(3*a + wob[0]*6) + 0.06*Math.sin(5*a + wob[1]*6))/Math.sqrt(Math.pow(Math.cos(a), 2) + Math.pow(Math.sin(a)/asp, 2)); }); };
+            pitsTop = pitsTop.concat(shape(q.r));
+            if (q.r*0.5*asp >= rMin) pitsBelow = pitsBelow.concat(shape(q.r*0.5));
+        }
+        if (pitsTop.length) { L[top].paths = cUnion(L[top].paths, pitsTop); touched[top] = 1; }
+        if (pitsBelow.length && top - 1 > deep) { L[top - 1].paths = cUnion(L[top - 1].paths, pitsBelow); touched[top - 1] = 1; }
+        storyLog.push(placed.length + ' barnacle pits (' + pitsBelow.length + ' two layers deep)');
+    }
+
+    for (var z in touched) {
+        var cleaned = cleanRegion(L[z].paths);
+        if (cleaned.report.islands || cleaned.report.holes) storyLog.push('layer ' + z + ' backstop: ' + cleaned.report.islands + ' island(s), ' + cleaned.report.holes + ' small hole(s)');
+        L[z] = cleaned;
+    }
+    console.log('[story] ' + storyLog.join('; '));
+}
+applyStory(basin);
 
 
 
@@ -1159,8 +1716,16 @@ for (z = 0; z < stacks; z++) {
     features.Layers = stacks;
     features.Wells = basin.wells.length;
     features.Placement = $fx.getParam('placement');
-    features.Pools = $fx.getParam('pools');
+    features.Pools = poolStyle;
     features.Shading = $fx.getParam('shading');
+    features.Life = $fx.getParam('life');
+    features.Ripples = $fx.getParam('ripples');
+    features.Texture = $fx.getParam('texture');
+    features.HeartPool = $fx.getParam('heart');
+    features.People = peopleCount;
+    features.Channels = $fx.getParam('channels');
+    features.TideLine = $fx.getParam('tideline');
+    features.Ocean = $fx.getParam('ocean');
     for (l=stacks;l>0;l--){
     var key = "layer: "+(stacks-l+1)
     features[key] = colors[l-1].Name
