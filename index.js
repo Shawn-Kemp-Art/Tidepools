@@ -160,6 +160,8 @@ var qheart = r2pick(["no","yes"], [4,6]);
 if(_q.get('hp') && _q.get('hp') != 'random'){qheart = _q.get('hp')}; //heart pool: one larger pool reaches deeper, into an accent color
 var qpeople = 0;
 if(_q.get('pp')){qpeople = parseInt(_q.get('pp'))}; //pools as people: 0 = off, 1-12 = that many separate pools
+// pe=yes: the Pools count (d) is the number of people, one separate pool each.
+if(_q.get('pe') == 'yes' && !(qpeople > 0)){qpeople = qwells};
 var qchannels = r2pick(["none","together","pairs"], [6,2,2]);
 if(_q.get('ch') && _q.get('ch') != 'random'){qchannels = _q.get('ch')}; //channels between pools: none, together (all joined), pairs
 var qtideline = r2pick(["none","line"], [5,5]);
@@ -246,7 +248,7 @@ definitions = [
         name: "Wells",
         type: "number",
         default: qwells,
-        options: {min: 4, max: 14, step: 1},
+        options: {min: 1, max: 14, step: 1},
     },
     {
         id: "shading",
@@ -288,7 +290,7 @@ definitions = [
         name: "Pools as people",
         type: "number",
         default: qpeople,
-        options: {min: 0, max: 12, step: 1},
+        options: {min: 0, max: 14, step: 1},
     },
     {
         id: "channels",
@@ -690,7 +692,7 @@ function wellDepth(r) {
 }
 
 // Pools as people: a count of pools, kept apart so each stays its own pool.
-var peopleCount = Math.max(0, Math.min(12, $fx.getParam('people') || 0));
+var peopleCount = Math.max(0, Math.min(14, $fx.getParam('people') || 0));
 var poolStyle = $fx.getParam('pools');
 if (peopleCount > 0) poolStyle = "separate"; // one pool per person, never merged
 var wellCount = peopleCount > 0 ? peopleCount : $fx.getParam('wells');
