@@ -141,6 +141,8 @@ if(new URLSearchParams(window.location.search).get('mh')){qminhole = parseFloat(
 var qorientation =R.random_int(1,2) < 2 ? "portrait" : "landscape";
 var qframecolor = R.random_int(0,3) < 1 ? "White" : R.random_int(1,3) < 2 ? "Mocha" : "Random";     
 var qmatwidth = R.random_int(50,100);
+var qshading = "depth";
+if(new URLSearchParams(window.location.search).get('sh')){qshading = new URLSearchParams(window.location.search).get('sh')}; //layer colors: depth (dark at the bottom of the pools) or alternate
 
 
 //fxparams
@@ -222,6 +224,13 @@ definitions = [
         type: "number",
         default: qwells,
         options: {min: 4, max: 14, step: 1},
+    },
+    {
+        id: "shading",
+        name: "Shading",
+        type: "select",
+        default: qshading,
+        options: {options: ["depth", "alternate"]},
     },
     {
         id: "pools",
@@ -371,6 +380,16 @@ console.log(newPalette);
 
 //alternate colors
 p=0;for (var c=0; c<stacks; c=c+1){colors[c] = palette[p];p=p+1;if(p==palette.length){p=0};}
+
+// Depth shading: the palette's colors run dark to light from the back panel up, in even
+// bands of layers, so the bottom of every pool is its darkest water.
+if ($fx.getParam('shading') == "depth") {
+    var lum = function(c){ var h = c.Hex.replace('#',''); var r = parseInt(h.substr(0,2),16), g = parseInt(h.substr(2,2),16), b = parseInt(h.substr(4,2),16); return 0.2126*r + 0.7152*g + 0.0722*b; };
+    var shades = [];
+    for (var c=0; c<palette.length; c++) if (!shades.some(function(o){ return o.Hex == palette[c].Hex; })) shades.push(palette[c]);
+    shades.sort(function(a, b){ return lum(a) - lum(b); });
+    for (var c=0; c<stacks; c++) colors[c] = shades[Math.min(shades.length-1, Math.floor(c*shades.length/stacks))];
+}
 
 console.log(colors);
 
@@ -617,9 +636,17 @@ function smin(a, b, k) {
 }
 
 // Forces the field back to the flat rim near the frame so every contour closes inside the sheet.
+// The distance to the frame is a soft minimum (rounded corners) and wanders with noise, so
+// the shoreline curves instead of running parallel to the frame.
 function edgeTaper(x, y) {
-    var d = Math.min(x - bbox.minX, bbox.maxX - x, y - bbox.minY, bbox.maxY - y);
-    var t = d/(minDim*0.08);
+    var ds = [x - bbox.minX, bbox.maxX - x, y - bbox.minY, bbox.maxY - y];
+    var kk = minDim*0.035, sum = 0;
+    for (var i = 0; i < 4; i++) sum += Math.exp(-Math.max(0, ds[i])/kk);
+    var band = minDim*0.08;
+    var d = -kk*Math.log(sum);
+    d += (noise.get(x*warpScale*2.5 + 11.1, y*warpScale*2.5 + 5.3, 3.7)/WARP_NOISE_RANGE - 0.5)*band*0.9;
+    d = Math.min(d, Math.min(ds[0], ds[1], ds[2], ds[3])); // still zero at the frame, so every contour closes
+    var t = d/band;
     if (t >= 1) return 1;
     if (t <= 0) return 0;
     return t*t*(3 - 2*t);
@@ -629,8 +656,13 @@ var deepestWell = -1; // index of the well dominating the last heightAt() sample
 
 // With a hole floor, blending must not dig below the floor: the floor has to be the field's
 // minimum so the first cut layer takes all of it and the back panel shows through.
+// Where wells merge they dig past full depth; rather than flatten all of that into one broad
+// floor, the last stretch eases into it, so the merged basin keeps a slope for the layers.
 function floorClamp(h) {
-    return holeFloor > 0 ? Math.max(h, -1) : h;
+    if (holeFloor <= 0) return h;
+    var knee = 0.8;
+    if (h >= -knee) return h;
+    return -knee - (1 - knee)*Math.tanh((-h - knee)/(1 - knee));
 }
 
 function heightAt(x, y, wells, attempt) {
@@ -727,15 +759,19 @@ function buildPoolLayout(wells) {
     var n = wells.length;
     var edgeBand = minDim*0.06;
     // Well size sets the cluster radius: 8 -> 0.2 of the short side, 30 -> the largest that fits.
-    var sizeT = ($fx.getParam('wellsize') - 8)/22;
-    var clusterR = Math.min(minDim*(0.2 + 0.24*sizeT), minDim/2 - edgeBand);
+    var sizeT = Math.max(0, Math.min(1, ($fx.getParam('wellsize') - 8)/22));
+    var clusterR = Math.min(minDim*(0.32 + 0.16*sizeT), minDim/2 - edgeBand);
+    // On a long sheet the cluster stretches along the long side, so it fills the frame.
+    var long = Math.max(drawareawide, drawareahigh)/minDim;
+    var stretch = Math.min(1.3, Math.sqrt(long));
+    var stX = drawareawide >= drawareahigh ? stretch : 1, stY = drawareawide >= drawareahigh ? 1 : stretch;
     var spacing = clusterR*1.8/Math.sqrt(n);
     var innerR = Math.max(spacing*0.5, clusterR - spacing/2);
 
     // Focal point: off-center but keeping the whole cluster on the sheet.
     var cx = bbox.minX + drawareawide/2, cy = bbox.minY + drawareahigh/2;
-    var slackX = Math.max(0, drawareawide/2 - clusterR - edgeBand);
-    var slackY = Math.max(0, drawareahigh/2 - clusterR - edgeBand);
+    var slackX = Math.max(0, drawareawide/2 - clusterR*stX - edgeBand);
+    var slackY = Math.max(0, drawareahigh/2 - clusterR*stY - edgeBand);
     var focus = {x: cx + (R.random_dec()*2 - 1)*slackX*0.6, y: cy + (R.random_dec()*2 - 1)*slackY*0.6};
 
     // Size hierarchy: even, large in the middle, or small in the middle.
@@ -747,7 +783,7 @@ function buildPoolLayout(wells) {
         var t = n > 1 ? i/(n - 1) : 0;
         var size = sizeMode == 0 ? 1 : sizeMode == 1 ? 1.3 - 0.6*t : 0.7 + 0.6*t;
         var rad = innerR*Math.sqrt((i + 0.5)/n);
-        sites.push({x: focus.x + rad*Math.cos(i*golden + spin), y: focus.y + rad*Math.sin(i*golden + spin),
+        sites.push({x: focus.x + rad*stX*Math.cos(i*golden + spin), y: focus.y + rad*stY*Math.sin(i*golden + spin),
                     w: (size - 1)*spacing*spacing*0.5, real: true, index: i, well: wells[i]});
     }
     var ringR = innerR + spacing;
@@ -758,7 +794,7 @@ function buildPoolLayout(wells) {
     for (var g = 0; g < ghostCount; g++) {
         var th = g/ghostCount*Math.PI*2 + spin;
         var gr = ringR*(1 + a2*Math.sin(2*th + p2) + a3*Math.sin(3*th + p3));
-        all.push({x: focus.x + gr*Math.cos(th), y: focus.y + gr*Math.sin(th), w: 0, real: false});
+        all.push({x: focus.x + gr*stX*Math.cos(th), y: focus.y + gr*stY*Math.sin(th), w: 0, real: false});
     }
 
     // Lloyd relaxation of the real sites (ghosts stay put) for an even cell pattern.
@@ -989,11 +1025,23 @@ function tightestLedgeMM(field) {
 
 // Level z (1..stacks-1) cuts everything below its threshold; layer 0 stays a solid back panel.
 // Thresholds are evenly spaced from the deepest point up to TOP_RIM of full depth.
+// Halfway between even steps in height and even steps in area, so steep walls and broad
+// flats both get their share of layers.
+var levelQuantiles = null;
 function levelThreshold(hmin, z) {
-    return hmin*(1 - (z/(stacks - 1))*(1 - TOP_RIM));
+    var f = z/(stacks - 1);
+    var lin = hmin*(1 - f*(1 - TOP_RIM));
+    if (!levelQuantiles || levelQuantiles.length < 2) return lin;
+    var q = levelQuantiles[Math.min(levelQuantiles.length - 1, Math.floor(f*(levelQuantiles.length - 1)))];
+    return 0.5*lin + 0.5*q;
 }
 
 function buildLevels(field) {
+    var top = field.hmin*TOP_RIM, vals = [];
+    for (var n = 0; n < field.grid.length; n++) if (field.grid[n] < top) vals.push(field.grid[n]);
+    vals.sort(function(a, b){ return a - b; });
+    levelQuantiles = vals.length ? vals : null;
+    if (levelQuantiles) levelQuantiles[levelQuantiles.length - 1] = top;
     var levels = [null];
     for (var z = 1; z < stacks; z++) {
         levels.push(levelRegion(field, levelThreshold(field.hmin, z)));
@@ -1112,6 +1160,7 @@ for (z = 0; z < stacks; z++) {
     features.Wells = basin.wells.length;
     features.Placement = $fx.getParam('placement');
     features.Pools = $fx.getParam('pools');
+    features.Shading = $fx.getParam('shading');
     for (l=stacks;l>0;l--){
     var key = "layer: "+(stacks-l+1)
     features[key] = colors[l-1].Name
