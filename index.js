@@ -692,7 +692,7 @@ function wellDepth(r) {
 // Pools as people: a count of pools, kept apart so each stays its own pool.
 var peopleCount = Math.max(0, Math.min(12, $fx.getParam('people') || 0));
 var poolStyle = $fx.getParam('pools');
-if (peopleCount > 0 && poolStyle == "overlapping") poolStyle = "separate";
+if (peopleCount > 0) poolStyle = "separate"; // one pool per person, never merged
 var wellCount = peopleCount > 0 ? peopleCount : $fx.getParam('wells');
 // Ocean side: every pool wears steeper on the side the waves come from.
 var OCEAN_ANGLES = {top: -Math.PI/2, right: 0, bottom: Math.PI/2, left: Math.PI};
