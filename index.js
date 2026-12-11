@@ -151,21 +151,21 @@ function _mulberry(a){ return function(){ a |= 0; a = a + 0x6D2B79F5 | 0; var t 
 var R2 = _mulberry((seed % 2147483647) + 977);
 function r2pick(opts, weights){ var tot = 0, i; for (i = 0; i < weights.length; i++) tot += weights[i]; var x = R2()*tot; for (i = 0; i < opts.length; i++){ x -= weights[i]; if (x < 0) return opts[i]; } return opts[opts.length-1]; }
 var qlife = r2pick(["none","one","few"], [2,4,4]);
-if(_q.get('li')){qlife = _q.get('li')}; //creatures on the pool floors: none, one, few
+if(_q.get('li') && _q.get('li') != 'random'){qlife = _q.get('li')}; //creatures on the pool floors: none, one, few
 var qripples = r2pick(["none","ripples"], [5,5]);
-if(_q.get('rp')){qripples = _q.get('rp')}; //rippled light cut into the pool floors: none, ripples
+if(_q.get('rp') && _q.get('rp') != 'random'){qripples = _q.get('rp')}; //rippled light cut into the pool floors: none, ripples
 var qtexture = r2pick(["none","light","heavy"], [3,4,3]);
-if(_q.get('tx')){qtexture = _q.get('tx')}; //barnacle pits on the rock between pools: none, light, heavy
+if(_q.get('tx') && _q.get('tx') != 'random'){qtexture = _q.get('tx')}; //barnacle pits on the rock between pools: none, light, heavy
 var qheart = r2pick(["no","yes"], [4,6]);
-if(_q.get('hp')){qheart = _q.get('hp')}; //heart pool: one larger pool reaches deeper, into an accent color
+if(_q.get('hp') && _q.get('hp') != 'random'){qheart = _q.get('hp')}; //heart pool: one larger pool reaches deeper, into an accent color
 var qpeople = 0;
 if(_q.get('pp')){qpeople = parseInt(_q.get('pp'))}; //pools as people: 0 = off, 1-12 = that many separate pools
 var qchannels = r2pick(["none","together","pairs"], [6,2,2]);
-if(_q.get('ch')){qchannels = _q.get('ch')}; //channels between pools: none, together (all joined), pairs
+if(_q.get('ch') && _q.get('ch') != 'random'){qchannels = _q.get('ch')}; //channels between pools: none, together (all joined), pairs
 var qtideline = r2pick(["none","line"], [5,5]);
-if(_q.get('td')){qtideline = _q.get('td')}; //high-water line across the rock: none, line
+if(_q.get('td') && _q.get('td') != 'random'){qtideline = _q.get('td')}; //high-water line across the rock: none, line
 var qocean = r2pick(["none","top","right","bottom","left"], [2,2,2,2,2]);
-if(_q.get('oc')){qocean = _q.get('oc')}; //the side the waves come from: none, top, right, bottom, left
+if(_q.get('oc') && _q.get('oc') != 'random'){qocean = _q.get('oc')}; //the side the waves come from: none, top, right, bottom, left
 
 
 //fxparams
